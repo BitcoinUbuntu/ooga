@@ -1,0 +1,42 @@
+# Actions > Switch room > Run workflow, pick a room, press the green button.
+# It copies that room over main-room/room-data.json, which the game reads.
+name: Switch room
+run-name: Put ${{ inputs.room }} in HQ-30
+on:
+  workflow_dispatch:
+    inputs:
+      room:
+        description: Which room should be live?
+        type: choice
+        required: true
+        options:
+          - Market Street
+          - Neon City
+          - Baobab Hollow
+permissions:
+  contents: write
+concurrency: switch-room
+jobs:
+  switch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Put the room in place
+        env:
+          ROOM: ${{ inputs.room }}
+        run: |
+          case "$ROOM" in
+            "Market Street") file=market-street ;;
+            "Neon City") file=neon-city ;;
+            "Baobab Hollow") file=baobab-hollow ;;
+            *) echo "Unknown room"; exit 1 ;;
+          esac
+          cp "rooms/live/$file.json" main-room/room-data.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add main-room/room-data.json
+          git commit --allow-empty -m "Put $ROOM in HQ-30"
+          git push origin HEAD:main
