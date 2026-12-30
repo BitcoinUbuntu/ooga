@@ -1,0 +1,80 @@
+# Every morning, puts PoWBoT's latest numbers on the sign in the comic market.
+# Does nothing while another room is live. If any step fails, the current sign stays up.
+name: Update sign
+on:
+  schedule:
+    - cron: "35 6 * * *" # 08:35 in South Africa, just after the X post
+  workflow_dispatch:
+permissions: {}
+concurrency: switch-room
+jobs:
+  draw:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.draw.outputs.changed }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: main
+          path: ooga
+          persist-credentials: false
+      # The game's own room packer and checker, at a fixed version
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: OogaBoogaX/oogaboogaland
+          ref: 2ad086369af338acfe45c69c038757f34392b16c
+          path: game
+          sparse-checkout: |
+            scripts
+            src/js
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+      - id: draw
+        run: |
+          if ! cmp -s ooga/main-room/room-data.json ooga/rooms/live/comic-market.json; then
+            echo "The comic market is not the live room, so there is no sign to update."
+            exit 0
+          fi
+          node ooga/sign/update.mjs new-room.json
+          node game/scripts/room-format.mjs --pack new-room.json room-data.json
+          node game/scripts/room-format.mjs --portable room-data.json > /dev/null
+          if cmp -s room-data.json ooga/main-room/room-data.json; then
+            echo "The numbers have not changed."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.draw.outputs.changed == 'true'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: room
+          path: room-data.json
+          retention-days: 7
+  save:
+    needs: draw
+    if: needs.draw.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: main
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: room
+          path: ${{ runner.temp }}/room
+      - run: |
+          cmp main-room/room-data.json rooms/live/comic-market.json
+          cp "$RUNNER_TEMP/room/room-data.json" rooms/live/comic-market.json
+          cp "$RUNNER_TEMP/room/room-data.json" main-room/room-data.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add main-room/room-data.json rooms/live/comic-market.json
+          git commit -m "Update the numbers on the sign"
+          git push origin HEAD:main

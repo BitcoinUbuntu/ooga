@@ -22,3 +22,7 @@ HQ-21 has these because it is built into the game's own code, with its own drawi
 ## Limits
 
 8,000 triangles, 131,072 bytes packed, 48 parts, 24 meshes, 16 pictures, 3 lamps.
+
+## The numbers on the comic market's sign
+
+`.github/workflows/update-sign.yml` redraws them every morning at 08:35 in South Africa, only while the comic market is live. `sign/room.json` is that room before packing: after changing the room, replace that file too, or the next update brings the old room back.
